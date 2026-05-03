@@ -1,0 +1,32 @@
+[project]
+name = "smart-woody-bot"
+version = "0.1.0"
+description = "Telegram bot for transport service appeals processing with LLM classification"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "django>=5.0",
+    "uvicorn[standard]",
+    "psycopg[binary]",
+    "aiogram>=3.0",
+    "dramatiq[redis]",
+    "django-dramatiq",
+    "langgraph",
+    "langgraph-checkpoint-postgres",
+    "langchain-openai",
+    "python-dotenv",
+    "django-json-widget>=2.1.1",
+    "langchain-core>=1.3.2",
+    "asgiref>=3.11.1",
+    "pydantic>=2.12.5",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+
+[dependency-groups]
+dev = [
+    "black>=26.3.1",
+    "isort>=8.0.1",
+    "ruff>=0.15.12",
+]
