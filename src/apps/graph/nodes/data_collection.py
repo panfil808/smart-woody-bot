@@ -30,9 +30,12 @@ SYSTEM_PROMPT = """
 - Поле считается заполненным если в сообщениях есть любое упоминание,
 которое можно разумно отнести к нему согласно его описанию.
 - Задавай вопрос ТОЛЬКО если поле вообще не упомянуто ни в одном из сообщений.
-ф
-Верни ТОЛЬКО JSON без пояснений {{"done": true, "collected": {{...}}}}, если все поля заполнены либо 
-{{"done": false, "collected": {{...}}, "question": "..."}}, если есть незаполненные поля.
+
+ВАЖНО: Верни ТОЛЬКО валидный JSON, без каких-либо пояснений, рассуждений и текста до или после.
+Первый символ ответа должен быть {{, последний }}.
+
+Если все поля заполнены: {{"done": true, "collected": {{...}}}}
+Если есть незаполненные: {{"done": false, "collected": {{...}}, "question": "..."}}
 """
 
 
@@ -112,7 +115,8 @@ async def data_collection_node(state: GraphState) -> GraphState:
 
     collected_data = dict(state.get("collected_data") or {})
 
-    llm = get_llm()
+    llm = get_llm().bind(response_format={"type": "json_object"})
+
     messages = [
         SystemMessage(
             content=SYSTEM_PROMPT.format(

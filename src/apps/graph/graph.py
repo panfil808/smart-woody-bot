@@ -35,7 +35,6 @@ def _route_after_collection(
 
 
 def build_graph() -> StateGraph:
-    """Собирает и компилирует граф без checkpointer"""
     builder = StateGraph(GraphState)
 
     builder.add_node("classification", classification_node)
@@ -49,8 +48,5 @@ def build_graph() -> StateGraph:
 
 
 def compile_graph(checkpointer=None):
-    """
-    Компилирует граф с переданным checkpointer
-    """
     builder = build_graph()
     return builder.compile(checkpointer=checkpointer)
