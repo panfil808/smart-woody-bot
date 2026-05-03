@@ -1,9 +1,9 @@
-import json
 import logging
 
 from asgiref.sync import sync_to_async
 from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.types import interrupt
+from pydantic import BaseModel, Field
 
 from apps.graph.llm import get_llm
 from apps.graph.state import GraphState
@@ -11,32 +11,30 @@ from apps.graph.state import GraphState
 logger = logging.getLogger(__name__)
 
 SYSTEM_PROMPT = """
-Ты — оператор транспортной службы, оформляющий обращение клиента.
+Извлеки данные из сообщений клиента.
 
-Тема обращения: {topic_name}
-
+Тема: {topic_name}
 Поля для сбора:
 {fields}
 
-Уже собранные данные: {collected_data}
+Уже собрано: {collected_data}
+Первое сообщение: {first_message}
+Последнее сообщение: {user_message}
 
-Первое сообщение клиента: {first_message}
-Последнее сообщение клиента: {user_message}
-
-Правила извлечения данных:
-- Анализируй ОБА сообщения — первое и последнее.
-- Извлекай значение поля даже если оно выражено косвенно, неформально или в составе фразы.
-- Бери значение из текста как есть, не переформулируй и не интерпретируй.
-- Поле считается заполненным если в сообщениях есть любое упоминание,
-которое можно разумно отнести к нему согласно его описанию.
-- Задавай вопрос ТОЛЬКО если поле вообще не упомянуто ни в одном из сообщений.
-
-ВАЖНО: Верни ТОЛЬКО валидный JSON, без каких-либо пояснений, рассуждений и текста до или после.
-Первый символ ответа должен быть {{, последний }}.
-
-Если все поля заполнены: {{"done": true, "collected": {{...}}}}
-Если есть незаполненные: {{"done": false, "collected": {{...}}, "question": "..."}}
+Правила:
+- Извлекай значение даже если оно выражено косвенно или неформально.
+- Бери значение из текста дословно, не переформулируй.
+- Поле заполнено если есть любое упоминание, которое можно отнести к нему.
+- Если какое-то поле не удалось извлечь — задай вопрос только об одном самом важном из них.
 """
+
+
+class CollectionResult(BaseModel):
+    collected: dict = Field(description="Извлечённые данные из сообщений клиента")
+    question: str | None = Field(
+        default=None,
+        description="Вопрос пользователю если какое-то поле не удалось извлечь из сообщений",
+    )
 
 
 @sync_to_async
@@ -75,16 +73,6 @@ def _create_appeal(
     return appeal.pk
 
 
-def _parse_llm_response(raw: str) -> dict:
-    raw = raw.strip()
-    if raw.startswith("```"):
-        raw = raw.split("```")[1]
-        if raw.startswith("json"):
-            raw = raw[4:]
-        raw = raw.strip()
-    return json.loads(raw)
-
-
 def _build_confirmation(appeal_id: int, collected_data: dict) -> str:
     lines = [
         f"Ваше обращение #{appeal_id} принято. Мы свяжемся с вами в ближайшее время.\n",
@@ -115,8 +103,6 @@ async def data_collection_node(state: GraphState) -> GraphState:
 
     collected_data = dict(state.get("collected_data") or {})
 
-    llm = get_llm().bind(response_format={"type": "json_object"})
-
     messages = [
         SystemMessage(
             content=SYSTEM_PROMPT.format(
@@ -124,15 +110,15 @@ async def data_collection_node(state: GraphState) -> GraphState:
                 fields=fields_block,
                 first_message=state.get("first_message", state["user_message"]),
                 user_message=state["user_message"],
-                collected_data=json.dumps(collected_data, ensure_ascii=False),
+                collected_data=str(collected_data) if collected_data else "{}",
             )
         ),
         HumanMessage(content=state["user_message"]),
     ]
 
+    llm = get_llm().with_structured_output(CollectionResult)
     try:
-        response = await llm.ainvoke(messages)
-        result = _parse_llm_response(response.content)
+        result: CollectionResult = await llm.ainvoke(messages)
     except Exception as exc:
         logger.error("Ошибка сбора данных: %s", exc, exc_info=True)
         return {
@@ -141,9 +127,14 @@ async def data_collection_node(state: GraphState) -> GraphState:
             "response": "Произошла ошибка. Пожалуйста, попробуйте позже.",
         }
 
-    collected_data = result.get("collected", collected_data)
+    collected_data = result.collected or collected_data
 
-    if result.get("done"):
+    required_fields = {f["field"] for f in (topic["required_entities"] or [])}
+    all_collected = all(
+        collected_data.get(field) not in (None, "", []) for field in required_fields
+    )
+
+    if all_collected:
         appeal_id = await _create_appeal(
             telegram_id=state["telegram_id"],
             topic_id=state["topic_id"],
@@ -157,7 +148,12 @@ async def data_collection_node(state: GraphState) -> GraphState:
         }
 
     # Не все поля собраны — прерываемся и ждём ответа пользователя
-    question = result.get("question", "Уточните, пожалуйста, недостающие данные.")
+    missing_fields = [
+        f["description"]
+        for f in (topic["required_entities"] or [])
+        if collected_data.get(f["field"]) in (None, "", [])
+    ]
+    question = result.question or f"Уточните, пожалуйста: {', '.join(missing_fields)}."
     interrupt(question)
 
     # Сюда код не доходит при первом вызове (interrupt бросает исключение).

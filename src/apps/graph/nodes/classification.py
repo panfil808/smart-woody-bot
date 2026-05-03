@@ -65,12 +65,12 @@ async def classification_node(state: GraphState) -> GraphState:
         for t in topics
     )
 
-    llm = get_llm().with_structured_output(ClassificationResult)
     messages = [
         SystemMessage(content=SYSTEM_PROMPT.format(topics=topics_block)),
         HumanMessage(content=state["user_message"]),
     ]
 
+    llm = get_llm().with_structured_output(ClassificationResult)
     try:
         result: ClassificationResult = await llm.ainvoke(messages)
         topic_id = result.topic_id
