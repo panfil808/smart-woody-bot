@@ -1,17 +1,18 @@
 import logging
 
-from asgiref.sync import sync_to_async
 from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.types import interrupt
 from pydantic import BaseModel, Field
 
+from apps.appeals.models import Appeal, AppealTopic
+from apps.bot.models import BotUser
 from apps.graph.llm import get_llm
 from apps.graph.state import GraphState
 
 logger = logging.getLogger(__name__)
 
 SYSTEM_PROMPT = """
-Извлеки данные из сообщений клиента.
+Извлеки данные из сообщений пользователя.
 
 Тема: {topic_name}
 Поля для сбора:
@@ -37,28 +38,21 @@ class CollectionResult(BaseModel):
     )
 
 
-@sync_to_async
-def _load_topic(topic_id: int) -> dict:
-    from apps.appeals.models import AppealTopic
-
+async def _get_topic(topic_id: int) -> dict:
     return (
-        AppealTopic.objects.filter(pk=topic_id)
+        await AppealTopic.objects.filter(pk=topic_id)
         .values("name", "required_entities")
-        .get()
+        .aget()
     )
 
 
-@sync_to_async
-def _create_appeal(
+async def _create_appeal(
     telegram_id: str,
     topic_id: int,
     collected_data: dict,
 ) -> int:
-    from apps.appeals.models import Appeal
-    from apps.bot.models import BotUser
-
-    bot_user = BotUser.objects.get(telegram_id=telegram_id)
-    appeal = Appeal.objects.create(
+    bot_user = await BotUser.objects.aget(telegram_id=telegram_id)
+    appeal = await Appeal.objects.acreate(
         bot_user=bot_user,
         topic_id=topic_id,
         collected_data=collected_data,
@@ -75,7 +69,7 @@ def _create_appeal(
 
 def _build_confirmation(appeal_id: int, collected_data: dict) -> str:
     lines = [
-        f"Ваше обращение #{appeal_id} принято. Мы свяжемся с вами в ближайшее время.\n",
+        f"Ваше обращение №{appeal_id} принято. Мы свяжемся с вами в ближайшее время.\n",
         "Итоговые данные:",
     ]
     for key, value in collected_data.items():
@@ -94,7 +88,7 @@ async def data_collection_node(state: GraphState) -> GraphState:
     Command(resume=text) и узел выполняется
     заново уже с актуальным user_message.
     """
-    topic = await _load_topic(state["topic_id"])
+    topic = await _get_topic(state["topic_id"])
 
     fields_block = "\n".join(
         f'- {f["field"]}: {f["description"]}'

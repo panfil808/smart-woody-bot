@@ -5,7 +5,7 @@ from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 
 
 def _build_dsn() -> str:
-    """Собирает DSN для psycopg из Django DATABASES['default']."""
+    """Вспомогательная функция, собирающая DSN для psycopg из Django DATABASES["default"]"""
     db = settings.DATABASES["default"]
     return (
         f"postgresql://{db['USER']}:{db['PASSWORD']}"
@@ -16,7 +16,8 @@ def _build_dsn() -> str:
 @asynccontextmanager
 async def get_checkpointer():
     """
-    Async context manager, возвращающий готовый AsyncPostgresSaver.
+    Асинхронный контекстный менеджер, возвращающий готовый к использованию
+    экземпляр AsyncPostgresSaver.
 
     Использование:
         async with get_checkpointer() as checkpointer:

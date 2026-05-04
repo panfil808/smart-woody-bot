@@ -1,9 +1,14 @@
 import asyncio
 import logging
+import time
 
 import dramatiq
+from aiogram import Bot
 from django.conf import settings
+from langgraph.types import Command
 
+from apps.appeals.models import Appeal
+from apps.bot.models import BotUser, Dialog, Message
 from apps.graph.checkpointer import get_checkpointer
 from apps.graph.graph import compile_graph
 
@@ -21,17 +26,14 @@ async def _run_graph(
     через interrupt() и ждёт ответа пользователя — передаём Command(resume=text).
     Иначе — запускаем граф с начала.
     """
-    from langgraph.types import Command
-
     config = {"configurable": {"thread_id": thread_id}}
 
     async with get_checkpointer() as checkpointer:
         graph = compile_graph(checkpointer=checkpointer)
 
-        if dialog_state == "collecting":
+        if dialog_state == Dialog.State.COLLECTING:
             await graph.aupdate_state(
-                config,
-                {"user_message": text},
+                config, {"user_message": text}, as_node="data_collection_node"
             )
             input_state = Command(resume=text)
         else:
@@ -42,12 +44,6 @@ async def _run_graph(
             }
 
         result = await graph.ainvoke(input_state, config=config)
-        logger.info(
-            "graph.ainvoke result keys: %s",
-            list(result.keys()) if isinstance(result, dict) else type(result),
-        )
-        if "__interrupt__" in (result or {}):
-            logger.info("interrupt value: %s", result["__interrupt__"])
 
     return result
 
@@ -59,8 +55,6 @@ def _get_or_create_dialog(telegram_id: str):
     Активный диалог — тот, что ещё не завершён (state != done/rejected).
     Если активного нет — создаём новый с уникальным thread_id.
     """
-    from apps.bot.models import BotUser, Dialog
-
     bot_user = BotUser.objects.get(telegram_id=telegram_id)
 
     dialog = (
@@ -87,15 +81,11 @@ def _get_or_create_dialog(telegram_id: str):
 
 
 def _now_ts() -> int:
-    """Метка времени для генерации уникального thread_id."""
-    import time
-
+    """Метка времени для генерации уникального thread_id"""
     return int(time.time() * 1000)
 
 
 def _save_message(dialog, sender_id: int, sender_type: str, content: str) -> None:
-    from apps.bot.models import Message
-
     Message.objects.create(
         dialog=dialog,
         sender_id=sender_id,
@@ -105,9 +95,7 @@ def _save_message(dialog, sender_id: int, sender_type: str, content: str) -> Non
 
 
 def _update_dialog_after_graph(dialog, result: dict) -> None:
-    """Обновляет состояние диалога и при необходимости привязывает Appeal."""
-    from apps.appeals.models import Appeal
-
+    """Обновляет состояние диалога и при необходимости привязывает Appeal"""
     new_state = result.get("status", dialog.state)
     dialog.state = new_state
 
@@ -125,9 +113,7 @@ def _update_dialog_after_graph(dialog, result: dict) -> None:
 
 
 async def _send_telegram_message(telegram_id: str, text: str) -> None:
-    """Отправляет сообщение пользователю через aiogram Bot."""
-    from aiogram import Bot
-
+    """Отправляет сообщение пользователю через aiogram Bot"""
     bot = Bot(token=settings.TELEGRAM_BOT_TOKEN)
     try:
         await bot.send_message(chat_id=int(telegram_id), text=text)
@@ -180,17 +166,18 @@ def process_message(telegram_id: str, text: str) -> None:
         interrupts = result["__interrupt__"]
         response_text = interrupts[0].value if interrupts else ""
         # Диалог остаётся в состоянии collecting
-        dialog.state = "collecting"
+        dialog.state = Dialog.State.COLLECTING
         dialog.save(update_fields=["state", "updated_at"])
     else:
         response_text = result.get("response", "")
         _update_dialog_after_graph(dialog, result)
 
     if response_text:
-        asyncio.run(_send_telegram_message(telegram_id, response_text))
-        _save_message(
-            dialog=dialog,
-            sender_id=0,
-            sender_type="bot",
-            content=response_text,
-        )
+        try:
+            asyncio.run(_send_telegram_message(telegram_id, response_text))
+        except Exception as exc:
+            logger.error("Ошибка отправки сообщения: %s", exc, exc_info=True)
+        finally:
+            _save_message(
+                dialog=dialog, sender_id=0, sender_type="bot", content=response_text
+            )

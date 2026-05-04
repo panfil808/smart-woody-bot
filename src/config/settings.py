@@ -3,10 +3,10 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-# BASE_DIR = src/, корень проекта — на уровень выше
+# BASE_DIR = src/, на уровень ниже корня проекта
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-# .env лежит в корне проекта (рядом с pyproject.toml), на уровень выше src/
+# .env лежит в корне проекта, на уровень выше src/
 load_dotenv(BASE_DIR.parent / ".env")
 
 # --- Security ---
@@ -128,6 +128,4 @@ YANDEX_API_BASE_URL = os.getenv("YANDEX_API_BASE_URL", "")
 YANDEX_API_KEY = os.getenv("YANDEX_API_KEY", "")
 YANDEX_MODEL = os.getenv("YANDEX_MODEL", "yandexgpt-lite")
 YANDEX_FOLDER_ID = os.getenv("YANDEX_FOLDER_ID", "")
-YANDEX_CLASSIFICATION_ENDPOINT = os.getenv(
-    "YANDEX_CLASSIFICATION_ENDPOINT", "/foundationModels/v1/fewShotTextClassification"
-)
+YANDEX_CLASSIFICATION_ENDPOINT = os.getenv("YANDEX_CLASSIFICATION_ENDPOINT", "")
