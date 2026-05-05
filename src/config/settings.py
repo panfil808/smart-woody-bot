@@ -24,13 +24,16 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     # third-party
     "django_json_widget",
+    "django_asgi_lifespan",
     # project
     "apps.bot",
     "apps.appeals",
+    "apps.graph",
 ]
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "django_asgi_lifespan.middleware.LifespanStateMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",

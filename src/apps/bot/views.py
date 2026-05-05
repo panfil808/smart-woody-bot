@@ -51,9 +51,8 @@ class TelegramWebhookView(View):
             or telegram_id
         )
 
-        logger.info("BEFORE PROCESSING MESSAGE")
         await DialogService.process_message(telegram_id, full_name, message.text)
-        logger.info("AFTER PROCESSING MESSAGE")
+
         logger.info(
             "Webhook: сообщение от telegram_id=%s обработано",
             telegram_id,

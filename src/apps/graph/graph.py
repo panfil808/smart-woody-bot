@@ -1,13 +1,26 @@
-import logging
 from typing import Literal
 
 from langgraph.graph import END, START, StateGraph
+from langgraph.graph.state import CompiledStateGraph
 
 from apps.graph.nodes.classification import classification_node
 from apps.graph.nodes.data_collection import data_collection_node
 from apps.graph.state import GraphState
 
-logger = logging.getLogger(__name__)
+# Синглтон скомпилированного графа. Инициализируется при старте ASGI-сервера
+# через graph_lifespan_manager и живёт всё время работы процесса
+_compiled_graph: CompiledStateGraph | None = None
+
+
+def get_graph() -> CompiledStateGraph:
+    if _compiled_graph is None:
+        raise RuntimeError("Граф не инициализирован. Запущен ли ASGI lifespan?")
+    return _compiled_graph
+
+
+def set_graph(graph: CompiledStateGraph | None) -> None:
+    global _compiled_graph
+    _compiled_graph = graph
 
 
 def _route_after_classification(
@@ -16,7 +29,7 @@ def _route_after_classification(
     """
     После классификации:
     - rejected → завершаем граф (ответ уже записан в state)
-    - collecting → переходим к сбору данных
+    - иначе → переходим к сбору данных
     """
     if state["status"] == "rejected":
         return END
@@ -27,9 +40,10 @@ def _route_after_collection(
     state: GraphState,
 ) -> Literal["__end__"]:
     """
-    После узла сбора данных всегда завершаем граф.
-    Граф прерывается через interrupt_before, поэтому при следующем
-    сообщении пользователя выполнение возобновится с data_collection_node.
+    После data_collection_node всегда завершаем граф.
+    Если данные собраны не полностью, нода вызывает interrupt() до выхода —
+    граф приостанавливается и при следующем сообщении возобновляется
+    с того же места через Command(resume=text).
     """
     return END
 
@@ -47,6 +61,6 @@ def build_graph() -> StateGraph:
     return builder
 
 
-def compile_graph(checkpointer=None):
+def compile_graph(checkpointer=None) -> CompiledStateGraph:
     builder = build_graph()
     return builder.compile(checkpointer=checkpointer)

@@ -74,6 +74,9 @@ async def classification_node(state: GraphState) -> GraphState:
         }
 
     if topic_id is None:
+        logger.warning(
+            "Модель решила, что обращение не подходит ни к одной из заведенных тем обращений"
+        )
         return {
             **state,
             "topic_id": None,

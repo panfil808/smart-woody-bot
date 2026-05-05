@@ -7,8 +7,7 @@ from langgraph.types import Command
 from apps.appeals.services import AppealService
 from apps.bot.models import BotUser, Dialog
 from apps.bot.repositories import BotUserRepository, DialogRepository, MessageRepository
-from apps.graph.checkpointer import get_checkpointer
-from apps.graph.graph import compile_graph
+from apps.graph.graph import get_graph
 
 logger = logging.getLogger(__name__)
 
@@ -25,21 +24,28 @@ class GraphService:
     async def run(
         cls, telegram_id: str, text: str, thread_id: str, dialog_state: str
     ) -> dict:
+        """
+        Запускает граф для одного сообщения пользователя.
+
+        Если диалог в состоянии COLLECTING (граф был прерван через interrupt()):
+          - обновляет user_message в checkpoint через aupdate_state
+          - возобновляет выполнение через Command(resume=text)
+
+        Иначе — новый диалог, передаём начальное состояние напрямую.
+        """
         config = {"configurable": {"thread_id": thread_id}}
+        graph = get_graph()
 
-        async with get_checkpointer() as checkpointer:
-            graph = compile_graph(checkpointer=checkpointer)
+        if dialog_state == Dialog.State.COLLECTING:
+            await graph.aupdate_state(config, {"user_message": text})
+            input_state = Command(resume=text)
+        else:
+            input_state = {
+                "telegram_id": telegram_id,
+                "user_message": text,
+            }
 
-            if dialog_state == Dialog.State.COLLECTING:
-                await graph.aupdate_state(config, {"user_message": text})
-                input_state = Command(resume=text)
-            else:
-                input_state = {
-                    "telegram_id": telegram_id,
-                    "user_message": text,
-                }
-
-            return await graph.ainvoke(input_state, config=config)
+        return await graph.ainvoke(input_state, config=config)
 
 
 class BotUserService:
@@ -100,12 +106,14 @@ class DialogService:
             response_text = interrupts[0].value if interrupts else ""
             await DialogRepository.update_state(dialog, Dialog.State.COLLECTING)
         else:
-            response_text = result.get("response", "COIN")
+            response_text = result.get("response", "")
             new_state = result.get("status", dialog.state)
             await DialogRepository.update_state(dialog, new_state)
 
             if new_state == Dialog.State.DONE and dialog.appeal is None:
-                appeal = await AppealService.get_latest_for_user(dialog.bot_user_id)
+                appeal = await AppealService.get_latest_for_user(
+                    dialog.bot_user.telegram_id
+                )
                 if appeal:
                     await DialogRepository.link_appeal(dialog, appeal)
 
