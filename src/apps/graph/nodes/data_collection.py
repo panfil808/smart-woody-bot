@@ -4,8 +4,8 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.types import interrupt
 from pydantic import BaseModel, Field
 
-from apps.appeals.models import Appeal, AppealTopic
-from apps.bot.models import BotUser
+from apps.appeals.repositories import AppealTopicRepository
+from apps.appeals.services import AppealService
 from apps.graph.llm import get_llm
 from apps.graph.state import GraphState
 
@@ -38,35 +38,6 @@ class CollectionResult(BaseModel):
     )
 
 
-async def _get_topic(topic_id: int) -> dict:
-    return (
-        await AppealTopic.objects.filter(pk=topic_id)
-        .values("name", "required_entities")
-        .aget()
-    )
-
-
-async def _create_appeal(
-    telegram_id: str,
-    topic_id: int,
-    collected_data: dict,
-) -> int:
-    bot_user = await BotUser.objects.aget(telegram_id=telegram_id)
-    appeal = await Appeal.objects.acreate(
-        bot_user=bot_user,
-        topic_id=topic_id,
-        collected_data=collected_data,
-        status=Appeal.Status.COMPLETED,
-    )
-    logger.info(
-        "Создано обращение №%s для telegram_id=%s topic_id=%s",
-        appeal.pk,
-        telegram_id,
-        topic_id,
-    )
-    return appeal.pk
-
-
 def _build_confirmation(appeal_id: int, collected_data: dict) -> str:
     lines = [
         f"Ваше обращение №{appeal_id} принято. Мы свяжемся с вами в ближайшее время.\n",
@@ -88,7 +59,7 @@ async def data_collection_node(state: GraphState) -> GraphState:
     Command(resume=text) и узел выполняется
     заново уже с актуальным user_message.
     """
-    topic = await _get_topic(state["topic_id"])
+    topic = await AppealTopicRepository.get_topic(state["topic_id"])
 
     fields_block = "\n".join(
         f'- {f["field"]}: {f["description"]}'
@@ -129,7 +100,7 @@ async def data_collection_node(state: GraphState) -> GraphState:
     )
 
     if all_collected:
-        appeal_id = await _create_appeal(
+        appeal_id = await AppealService.create_from_graph(
             telegram_id=state["telegram_id"],
             topic_id=state["topic_id"],
             collected_data=collected_data,

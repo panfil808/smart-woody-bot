@@ -8,20 +8,13 @@ from django.utils.decorators import method_decorator
 from django.views import View
 from django.views.decorators.csrf import csrf_exempt
 
-from apps.bot.models import BotUser
-from apps.bot.tasks import process_message
+from apps.bot.services import DialogService
 
 logger = logging.getLogger(__name__)
 
 
 @method_decorator(csrf_exempt, name="dispatch")
 class TelegramWebhookView(View):
-    """
-    Асинхронный webhook view.
-    Принимает POST от Telegram, идентифицирует пользователя,
-    ставит задачу в TaskIQ и немедленно возвращает 200.
-    """
-
     @staticmethod
     async def post(request, *args, **kwargs):
         secret = settings.TELEGRAM_WEBHOOK_SECRET
@@ -58,15 +51,11 @@ class TelegramWebhookView(View):
             or telegram_id
         )
 
-        await BotUser.objects.aupdate_or_create(
-            telegram_id=telegram_id,
-            defaults={"full_name": full_name},
-        )
-
-        await process_message.kiq(telegram_id, message.text)
-
+        logger.info("BEFORE PROCESSING MESSAGE")
+        await DialogService.process_message(telegram_id, full_name, message.text)
+        logger.info("AFTER PROCESSING MESSAGE")
         logger.info(
-            "Webhook: получено сообщение от telegram_id=%s, поставлено в очередь",
+            "Webhook: сообщение от telegram_id=%s обработано",
             telegram_id,
         )
 

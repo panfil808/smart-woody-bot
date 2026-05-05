@@ -3,7 +3,7 @@ import logging
 from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import BaseModel, Field
 
-from apps.appeals.models import AppealTopic
+from apps.appeals.repositories import AppealTopicRepository
 from apps.graph.llm import get_llm
 from apps.graph.state import GraphState
 
@@ -36,17 +36,8 @@ class ClassificationResult(BaseModel):
     )
 
 
-async def _get_active_topics() -> list[dict]:
-    return [
-        t
-        async for t in AppealTopic.objects.filter(is_active=True).values(
-            "id", "name", "description", "required_entities"
-        )
-    ]
-
-
 async def classification_node(state: GraphState) -> GraphState:
-    topics = await _get_active_topics()
+    topics = await AppealTopicRepository.get_active_topics()
 
     if not topics:
         logger.warning("Нет активных тем в AppealTopic — все запросы будут отклонены")
