@@ -17,13 +17,13 @@ logger = logging.getLogger(__name__)
 @method_decorator(csrf_exempt, name="dispatch")
 class TelegramWebhookView(View):
     """
-    Принимает POST-запросы от Telegram, идентифицирует пользователя,
-    кладёт сообщение в очередь Dramatiq и немедленно возвращает 200.
+    Асинхронный webhook view.
+    Принимает POST от Telegram, идентифицирует пользователя,
+    ставит задачу в TaskIQ и немедленно возвращает 200.
     """
 
     @staticmethod
-    def post(request, *args, **kwargs):
-        # Проверка secret_token из заголовка (если настроен)
+    async def post(request, *args, **kwargs):
         secret = settings.TELEGRAM_WEBHOOK_SECRET
         if secret:
             token_header = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
@@ -42,7 +42,6 @@ class TelegramWebhookView(View):
             logger.error("Не удалось распознать Telegram Update: %s", exc)
             return HttpResponseBadRequest()
 
-        # Обрабатываем только текстовые сообщения
         if not update.message or not update.message.text:
             return HttpResponse()
 
@@ -59,14 +58,12 @@ class TelegramWebhookView(View):
             or telegram_id
         )
 
-        # Регистрируем пользователя если ещё не зарегистрирован
-        BotUser.objects.update_or_create(
+        await BotUser.objects.aupdate_or_create(
             telegram_id=telegram_id,
             defaults={"full_name": full_name},
         )
 
-        # Кладём задачу в очередь — не ждём результата
-        process_message.send(telegram_id, message.text)
+        await process_message.kiq(telegram_id, message.text)
 
         logger.info(
             "Webhook: получено сообщение от telegram_id=%s, поставлено в очередь",

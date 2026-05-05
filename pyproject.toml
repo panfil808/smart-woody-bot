@@ -9,8 +9,6 @@ dependencies = [
     "uvicorn[standard]",
     "psycopg[binary]",
     "aiogram>=3.0",
-    "dramatiq[redis]",
-    "django-dramatiq",
     "langgraph",
     "langgraph-checkpoint-postgres",
     "langchain-openai",
@@ -18,6 +16,8 @@ dependencies = [
     "django-json-widget>=2.1.1",
     "langchain-core>=1.3.2",
     "pydantic>=2.12.5",
+    "taskiq[redis]>=0.12.2",
+    "taskiq-redis>=1.2.2",
 ]
 
 [tool.pytest.ini_options]
