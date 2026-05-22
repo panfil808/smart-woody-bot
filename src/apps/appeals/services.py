@@ -14,9 +14,17 @@ class AppealService:
         telegram_id: str,
         topic_id: int,
         collected_data: dict,
+        classification_confidence: float | None = None,
+        classification_method: str = "llm",
     ) -> int:
         bot_user = await BotUserRepository.get(telegram_id)
-        return await AppealRepository.create(bot_user, topic_id, collected_data)
+        return await AppealRepository.create(
+            bot_user,
+            topic_id,
+            collected_data,
+            classification_confidence=classification_confidence,
+            classification_method=classification_method,
+        )
 
     @classmethod
     async def get_latest_for_user(cls, bot_user_id: str) -> Appeal | None:

@@ -1,5 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.db import models
+from pgvector.django import VectorField
 
 User = get_user_model()
 
@@ -29,6 +30,16 @@ class AppealTopic(models.Model):
     )
     is_active = models.BooleanField(default=True, verbose_name="Активна")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="Создана")
+
+    # Векторное представление description для семантической классификации.
+    # Заполняется командой generate_topic_embeddings.
+    # Размерность задаётся в settings.EMBEDDING_DIMENSIONS и должна
+    # соответствовать используемой embedding-модели.
+    embedding = VectorField(
+        null=True,
+        blank=True,
+        verbose_name="Embedding описания",
+    )
 
     class Meta:
         verbose_name = "Тема обращения"
@@ -80,6 +91,12 @@ class Appeal(models.Model):
         blank=True,
         verbose_name="Уверенность классификации",
     )
+    classification_method = models.CharField(
+        max_length=20,
+        default="llm",
+        verbose_name="Метод классификации",
+        help_text="embedding — классифицировано по косинусному сходству; llm — через LLM-вызов",
+    )
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="Создано")
     updated_at = models.DateTimeField(auto_now=True, verbose_name="Обновлено")
     closed_at = models.DateTimeField(
@@ -94,7 +111,7 @@ class Appeal(models.Model):
         ordering = ["-created_at"]
 
     def __str__(self) -> str:
-        return f"Обращение #{self.pk} — {self.topic.name} ({self.get_status_display()})"
+        return f"Обращение #{self.pk} — {self.topic.name}"
 
 
 class AppealAssignmentHistory(models.Model):
@@ -126,4 +143,4 @@ class AppealAssignmentHistory(models.Model):
         ordering = ["-assigned_at"]
 
     def __str__(self) -> str:
-        return f"Appeal #{self.appeal_id}: {self.assigned_from} → {self.assigned_to}"
+        return f"Appeal #{self.appeal.pk}: {self.assigned_from} → {self.assigned_to}"

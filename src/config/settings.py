@@ -135,3 +135,22 @@ YANDEX_API_KEY = os.getenv("YANDEX_API_KEY", "")
 YANDEX_MODEL = os.getenv("YANDEX_MODEL", "yandexgpt-lite")
 YANDEX_FOLDER_ID = os.getenv("YANDEX_FOLDER_ID", "")
 YANDEX_CLASSIFICATION_ENDPOINT = os.getenv("YANDEX_CLASSIFICATION_ENDPOINT", "")
+
+# --- Embeddings ---
+EMBEDDING_PROVIDER = os.getenv("EMBEDDING_PROVIDER", "lm_studio")
+
+# Размерность вектора: должна совпадать с реальным output модели.
+# nomic-embed-text → 768, text-embedding-3-small → 1536
+EMBEDDING_DIMENSIONS = int(os.getenv("EMBEDDING_DIMENSIONS", "768"))
+
+# Минимальный порог косинусного сходства для embedding-классификации.
+# Если max_score < порога — fallback на LLM.
+EMBEDDING_SIMILARITY_THRESHOLD = float(
+    os.getenv("EMBEDDING_SIMILARITY_THRESHOLD", "0.75")
+)
+
+LM_STUDIO_EMBEDDING_MODEL = os.getenv(
+    "LM_STUDIO_EMBEDDING_MODEL", "nomic-ai/nomic-embed-text-v1.5"
+)
+
+YANDEX_EMBEDDING_MODEL = os.getenv("YANDEX_EMBEDDING_MODEL", "text-search-doc")

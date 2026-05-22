@@ -110,10 +110,9 @@ class DialogService:
             new_state = result.get("status", dialog.state)
             await DialogRepository.update_state(dialog, new_state)
 
-            if new_state == Dialog.State.DONE and dialog.appeal is None:
-                appeal = await AppealService.get_latest_for_user(
-                    dialog.bot_user.telegram_id
-                )
+            has_appeal = await DialogRepository.has_linked_appeal(dialog)
+            if new_state == Dialog.State.DONE and not has_appeal:
+                appeal = await AppealService.get_latest_for_user(telegram_id)
                 if appeal:
                     await DialogRepository.link_appeal(dialog, appeal)
 

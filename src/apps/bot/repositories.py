@@ -55,6 +55,10 @@ class DialogRepository:
         dialog.appeal = appeal
         await dialog.asave(update_fields=["appeal", "updated_at"])
 
+    @classmethod
+    async def has_linked_appeal(cls, dialog: Dialog) -> bool:
+        return await Dialog.objects.filter(pk=dialog.pk, appeal__isnull=False).aexists()
+
 
 class MessageRepository:
     @classmethod

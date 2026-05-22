@@ -104,6 +104,8 @@ async def data_collection_node(state: GraphState) -> GraphState:
             telegram_id=state["telegram_id"],
             topic_id=state["topic_id"],
             collected_data=collected_data,
+            classification_confidence=state.get("classification_confidence"),
+            classification_method=state.get("classification_method", "llm"),
         )
         return {
             **state,

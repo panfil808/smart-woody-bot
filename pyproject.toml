@@ -17,6 +17,7 @@ dependencies = [
     "langchain-core>=1.3.2",
     "pydantic>=2.12.5",
     "django-asgi-lifespan>=0.5.2",
+    "pgvector>=0.4.2",
 ]
 
 [dependency-groups]
